@@ -1,0 +1,348 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>Medical Field Nation — Schedule Portal</title>
+
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link href="https://fonts.googleapis.com/css2?family=Tajawal:wght@400;600;800&display=swap" rel="stylesheet">
+
+  <link rel="stylesheet" href="style.css" />
+
+  <!-- FullCalendar -->
+  <script src="https://cdn.jsdelivr.net/npm/fullcalendar@6.1.15/index.global.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/fullcalendar@6.1.15/locales-all.global.min.js"></script>
+
+  <!-- Supabase JS (UMD) -->
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/dist/umd/supabase.min.js"></script>
+</head>
+<body>
+  <div class="bg-orbs" aria-hidden="true">
+    <div class="orb o1"></div>
+    <div class="orb o2"></div>
+    <div class="orb o3"></div>
+  </div>
+
+  <header class="topbar">
+    <div class="brand">
+      <div class="logo">MFN</div>
+      <div class="titles">
+        <div class="title">Medical Field Nation</div>
+        <div class="sub">Schedule Portal</div>
+      </div>
+    </div>
+
+    <div class="top-actions">
+      <button id="btnTheme" class="icon-btn" title="تبديل الثيم">🌓</button>
+      <div id="modePill" class="pill">LOCAL MODE</div>
+      <div id="userPill" class="pill hidden"></div>
+      <button id="btnLoginOpen" class="btn">تسجيل دخول Supabase</button>
+      <button id="btnLogout" class="btn btn-ghost hidden">خروج</button>
+    </div>
+  </header>
+
+  <main class="layout">
+    <aside class="sidebar">
+      <div class="section">
+        <div class="section-title">لوحة التحكم</div>
+
+        <div class="nav">
+          <button class="nav-item active" data-view="calendar">
+            <span class="nav-ico">📅</span> التقويم
+          </button>
+          <button class="nav-item" data-view="list">
+            <span class="nav-ico">📋</span> قائمة الطلبات
+          </button>
+        </div>
+      </div>
+
+      <div class="section">
+        <div class="section-title">فلاتر</div>
+
+        <label class="field">
+          <span>الحالة</span>
+          <select id="fStatus">
+            <option value="">الكل</option>
+            <option value="new">جديد</option>
+            <option value="confirmed">مؤكد</option>
+            <option value="done">مكتمل</option>
+            <option value="canceled">ملغي</option>
+          </select>
+        </label>
+
+        <label class="field">
+          <span>طارئة؟</span>
+          <select id="fUrgent">
+            <option value="">الكل</option>
+            <option value="true">نعم</option>
+            <option value="false">لا</option>
+          </select>
+        </label>
+
+        <label class="field">
+          <span>بحث سريع</span>
+          <input id="fSearch" type="text" placeholder="اسم / هاتف / مدينة / خدمة..." />
+        </label>
+
+        <label class="field">
+          <span>الحد اليومي</span>
+          <div class="minirow">
+            <input id="maxDaily" type="number" min="1" max="200" />
+            <span class="muted">طلب/يوم</span>
+          </div>
+        </label>
+
+        <label class="field">
+          <span>عدد مزودي الخدمة المتاحين الآن</span>
+          <div class="minirow">
+            <input id="providerCount" type="number" min="1" max="200" />
+            <span class="muted">مزود/نفس الوقت</span>
+          </div>
+        </label>
+
+        <label class="field">
+          <span>موظف الكول سنتر</span>
+          <input id="agentName" type="text" placeholder="مثال: أحمد / سارة" />
+        </label>
+
+        <div class="row">
+          <button id="btnRefresh" class="btn btn-ghost grow">تحديث</button>
+          <button id="btnNew" class="btn btn-primary grow">+ موعد</button>
+        </div>
+
+        <div id="status" class="status">جاهز</div>
+        <div class="hint">
+          ✅ يظهر الموعد فورًا بعد الضغط على حفظ<br/>
+          ✅ حدّ أقصى طلبات/يوم (افتراضي 20)<br/>
+          ✅ الطوارئ تظهر باللون الأحمر
+        </div>
+      </div>
+
+      <div class="section small">
+        <div class="section-title">معلومة</div>
+        <div class="micro">
+          في البداية اشتغلنا Local Mode حتى ما تتعطل عندك الأزرار.<br/>
+          لما تسجّل دخول Supabase، بصير الحفظ مباشرة على الداتا بيز كمان.
+        </div>
+      </div>
+    </aside>
+
+    <section class="content">
+      <div id="viewCalendar" class="view">
+        <div class="card">
+          <div class="card-head">
+            <div>
+              <div class="card-title">التقويم</div>
+              <div class="card-sub">Month / Week / Day + Drag/Resize</div>
+            </div>
+            <div class="chip" id="dayCountChip">0</div>
+          </div>
+          <div id="calendar"></div>
+        </div>
+      </div>
+
+      <div id="viewList" class="view hidden">
+        <div class="card">
+          <div class="card-head">
+            <div>
+              <div class="card-title">قائمة الطلبات</div>
+              <div class="card-sub">اضغط على أي صف لفتح التفاصيل</div>
+            </div>
+            <div class="chip" id="listCount">0</div>
+          </div>
+
+          <div class="table-wrap">
+            <table class="tbl" id="tblBookings">
+              <thead>
+                <tr>
+                  <th>الحالة</th>
+                  <th>طارئة</th>
+                  <th>الموظف</th>
+                  <th>الاسم</th>
+                  <th>الهاتف</th>
+                  <th>المدينة</th>
+                  <th>الخدمة</th>
+                  <th>بداية</th>
+                  <th>نهاية</th>
+                </tr>
+              </thead>
+              <tbody></tbody>
+            </table>
+          </div>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <!-- Booking Modal -->
+  <div id="modal" class="modal hidden" role="dialog" aria-modal="true">
+    <div class="modalCard">
+      <div class="modalHead">
+        <div>
+          <div class="modalTitle">تفاصيل الموعد</div>
+          <div class="modalSub" id="modalSub">—</div>
+        </div>
+        <button id="modalClose" class="icon-btn" title="إغلاق">✕</button>
+      </div>
+
+      <div class="modalBody">
+      <div class="grid">
+        <label class="field">
+          <span>الاسم</span>
+          <input id="mName" />
+        </label>
+        <label class="field">
+          <span>الهاتف</span>
+          <input id="mPhone" placeholder="+9627XXXXXXXX" />
+        </label>
+        <label class="field">
+          <span>المدينة</span>
+          <input id="mCity" />
+        </label>
+
+        <label class="field">
+          <span>موظف الكول سنتر</span>
+          <input id="mAgent" placeholder="اسم الموظف" />
+        </label>
+
+        <label class="field">
+          <span>نوع الخدمة</span>
+          <select id="mService"></select>
+        </label>
+
+        <label class="field hidden" id="mServiceOtherWrap">
+          <span>تفاصيل (أخرى)</span>
+          <input id="mServiceOther" placeholder="اكتب الخدمة بالتفصيل..." />
+        </label>
+
+        <label class="field">
+          <span>التاريخ</span>
+          <input id="mDate" type="date" />
+        </label>
+
+        <label class="field">
+          <span>الوقت (كل 30 دقيقة)</span>
+          <select id="mTime"></select>
+        </label>
+
+        <label class="field hidden">
+          <span>من (Start)</span>
+          <input id="mStart" type="datetime-local" step="1800" />
+        </label>
+        <label class="field">
+          <span>إلى (End)</span>
+          <input id="mEnd" type="datetime-local" readonly />
+        </label>
+
+        <label class="field">
+          <span>المدة</span>
+          <select id="mDuration">
+            <option value="30">30 دقيقة</option>
+            <option value="60" selected>60 دقيقة</option>
+            <option value="90">90 دقيقة</option>
+            <option value="120">120 دقيقة</option>
+            <option value="180">180 دقيقة</option>
+            <option value="240">240 دقيقة</option>
+            <option value="360">6 ساعات</option>
+            <option value="720">12 ساعة</option>
+            <option value="1440">24 ساعة</option>
+          </select>
+        </label>
+
+        <label class="field">
+          <span>طارئة؟</span>
+          <select id="mUrgent">
+            <option value="false">لا</option>
+            <option value="true">نعم</option>
+          </select>
+        </label>
+
+        <label class="field">
+          <span>الحالة</span>
+          <select id="mStatus">
+            <option value="new">جديد</option>
+            <option value="confirmed">مؤكد</option>
+            <option value="done">مكتمل</option>
+            <option value="canceled">ملغي</option>
+          </select>
+        </label>
+
+        <label class="field span2">
+          <span>ملاحظات</span>
+          <textarea id="mNotes" rows="3" placeholder="تفاصيل إضافية..."></textarea>
+        </label>
+      </div>
+
+      <div class="modalFooter">
+      <div class="resched">
+        <div class="resched-title">تقديم/تأخير (مع فحص Availability)</div>
+        <div class="resched-row">
+          <button class="btn btn-ghost" id="btnShiftMinus30">تقديم 30د</button>
+          <button class="btn btn-ghost" id="btnShiftPlus30">تأخير 30د</button>
+          <button class="btn btn-ghost" id="btnShiftMinus60">تقديم 60د</button>
+          <button class="btn btn-ghost" id="btnShiftPlus60">تأخير 60د</button>
+          <button class="btn btn-ghost" id="btnShiftMinusDay">تقديم يوم</button>
+          <button class="btn btn-ghost" id="btnShiftPlusDay">تأخير يوم</button>
+        </div>
+        <div class="micro muted" id="availHint">—</div>
+      </div>
+
+      
+      <div class="modalActions">
+        <button id="btnCancel" class="btn btn-warn hidden">إلغاء الموعد</button>
+        <button id="btnDelete" class="btn btn-danger hidden">حذف نهائي</button>
+        <button id="btnConfirm" class="btn btn-confirm">تأكيد</button>
+        <button id="btnSave" class="btn btn-primary">حفظ</button>
+      </div>
+    </div>
+    </div>
+  </div>
+
+  <!-- Login Modal -->
+  <div id="loginModal" class="modal hidden" role="dialog" aria-modal="true">
+    <div class="modalCard small">
+      <div class="modalHead">
+        <div>
+          <div class="modalTitle">تسجيل دخول Supabase</div>
+          <div class="modalSub">Email/Password</div>
+        </div>
+        <button id="loginClose" class="icon-btn" title="إغلاق">✕</button>
+      </div>
+
+      <label class="field">
+        <span>Project URL</span>
+        <input id="cfgUrl" placeholder="https://xxxxx.supabase.co" />
+      </label>
+      <label class="field">
+        <span>Anon Key</span>
+        <input id="cfgAnon" placeholder="eyJhbGciOi..." />
+      </label>
+
+      <div class="divider"></div>
+
+      <label class="field">
+        <span>الإيميل</span>
+        <input id="loginEmail" type="email" placeholder="email@example.com" />
+      </label>
+      <label class="field">
+        <span>كلمة المرور</span>
+        <input id="loginPass" type="password" placeholder="••••••••" />
+      </label>
+
+      <div class="modalActions">
+        <button id="btnDoLogin" class="btn btn-primary grow">دخول</button>
+      </div>
+
+      <div class="hint">
+        💡 إذا ما بدك Supabase الآن، تجاهل هذا — Local Mode شغّال بالكامل.
+      </div>
+    </div>
+  </div>
+
+  <!-- Toasts -->
+  <div class="toasts" id="toasts" aria-live="polite" aria-atomic="true"></div>
+
+  <script src="app.js"></script>
+</body>
+</html>
